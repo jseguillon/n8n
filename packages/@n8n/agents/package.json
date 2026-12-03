@@ -126,6 +126,8 @@
     "google-auth-library": "catalog:",
     "langsmith": "catalog:",
     "undici": "catalog:undici-v7",
+    "@grpc/grpc-js": "catalog:",
+    "protobufjs": "catalog:",
     "yaml": "catalog:",
     "zod-to-json-schema": "catalog:"
   },

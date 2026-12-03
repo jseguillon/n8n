@@ -181,6 +181,7 @@ export class AgentTurnExecutionService {
 		const { agentId, threadId } = config.context;
 		const activeRun = { agentId, getWorkspace: () => config.agentInstance.getWorkspace() };
 		this.sandboxFiles.trackRun(threadId, activeRun);
+		let releaseSandbox: (() => void) | undefined;
 		try {
 			config.onRecorderCreated?.(recorder);
 			turn = await config.prepare();
@@ -194,6 +195,7 @@ export class AgentTurnExecutionService {
 				preparedTurn.options.abortSignal = chatControl.controller.signal;
 			}
 
+			releaseSandbox = config.agentInstance.getWorkspace()?.sandbox?.beginTurn?.();
 			const stream = await this.admitTurn(preparedTurn, config, recorder, state, chatControl);
 			yield* this.streamTurn(stream, preparedTurn, config, recorder, state);
 			if (
@@ -223,6 +225,7 @@ export class AgentTurnExecutionService {
 			recorder.record({ type: 'finish', finishReason: 'error' });
 			throw error;
 		} finally {
+			releaseSandbox?.();
 			this.sandboxFiles.untrackRun(threadId, activeRun);
 			chatControl?.dispose();
 			if (turn && state.executionId) {

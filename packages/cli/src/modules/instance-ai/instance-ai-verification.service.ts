@@ -265,6 +265,11 @@ export class InstanceAiVerificationService {
 	): Promise<SandboxConfig> {
 		const instanceAi = this.globalConfig.instanceAi;
 		const provider = request.provider ?? instanceAi.sandboxProvider;
+		if (provider === 'substrate') {
+			if (instanceAi.sandboxProvider !== 'substrate' || request.connection)
+				throw new Error('Substrate must be configured on the server');
+			return { enabled: true, provider, timeout: instanceAi.sandboxTimeout };
+		}
 		const connection = request.connection
 			? await this.settingsService.resolveSandboxConnectionForVerification(request.connection)
 			: undefined;

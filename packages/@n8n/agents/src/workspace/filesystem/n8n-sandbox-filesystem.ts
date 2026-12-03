@@ -1,4 +1,5 @@
-import { type SandboxClient, SandboxServiceError } from '@n8n/sandbox-client';
+import { SandboxServiceError } from '@n8n/sandbox-client';
+import type { DaemonFiles, SubstrateSandbox } from '../sandbox/substrate-sandbox';
 import { dirname } from 'node:path/posix';
 
 import { BaseFilesystem, type BaseFilesystemOptions } from './base-filesystem';
@@ -30,21 +31,22 @@ export class N8nSandboxFilesystem extends BaseFilesystem {
 
 	readonly name = 'N8nSandboxFilesystem';
 
-	readonly provider = 'n8n-sandbox';
+	readonly provider: string;
 
 	status: ProviderStatus = 'pending';
 
 	constructor(
-		private readonly sandbox: N8nSandboxServiceSandbox,
+		private readonly sandbox: N8nSandboxServiceSandbox | SubstrateSandbox,
 		options?: BaseFilesystemOptions,
 	) {
 		super(options);
+		this.provider = sandbox.provider;
 		this.id = `n8n-sandbox-fs-${sandbox.id}`;
 	}
 
 	private async withSandbox<T>(
 		abortSignal: AbortSignal | undefined,
-		op: (client: SandboxClient, sandboxId: string) => Promise<T>,
+		op: (client: DaemonFiles, sandboxId: string) => Promise<T>,
 	): Promise<T> {
 		await this.ensureReady();
 		return await raceWithAbort(

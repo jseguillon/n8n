@@ -684,11 +684,20 @@ export async function setupSandboxWorkspace(
 			// npm install (must run after package.json is in place). The marker must come
 			// after the SDK link when that runs; otherwise it rides on the install command.
 			const linkSdk = isLinkWorkspaceSdkEnabled();
-			await installDependencies(workspace, root, context.logger, {
-				writeMarker: !linkSdk,
-			});
+			if (sandbox?.provider === 'substrate') {
+				const result = await runInSandbox(
+					workspace,
+					`node -e "require.resolve('@n8n/workflow-sdk')" && ${WRITE_MARKER_COMMAND}`,
+					{ cwd: root },
+				);
+				if (result.exitCode !== 0)
+					throw new Error('The Substrate Actor image must include @n8n/workflow-sdk');
+			} else
+				await installDependencies(workspace, root, context.logger, {
+					writeMarker: !linkSdk,
+				});
 
-			if (linkSdk) {
+			if (linkSdk && sandbox?.provider !== 'substrate') {
 				await setupStep(
 					'link-workspace-sdk',
 					async () => await linkWorkspaceSdkIfEnabled(workspace, root, context.logger),

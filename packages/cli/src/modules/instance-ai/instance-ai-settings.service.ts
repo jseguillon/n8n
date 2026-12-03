@@ -1679,6 +1679,8 @@ export class InstanceAiSettingsService {
 	}
 
 	private hasEnvironmentSandboxConnection(): boolean {
+		if (this.environmentSandboxProvider === 'substrate')
+			return Boolean(process.env.SUBSTRATE_ACTOR_TEMPLATE);
 		if (this.environmentSandboxProvider === 'daytona') {
 			return this.aiService.isProxyEnabled() || Boolean(this.config.daytonaApiKey.trim());
 		}

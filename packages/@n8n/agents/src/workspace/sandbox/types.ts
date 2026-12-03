@@ -51,7 +51,7 @@ export type {
 	WriteOptions,
 };
 
-export type SandboxProvider = 'daytona' | 'n8n-sandbox';
+export type SandboxProvider = 'daytona' | 'n8n-sandbox' | 'substrate';
 
 export interface SandboxConfigBase {
 	provider: SandboxProvider;
@@ -106,7 +106,15 @@ export interface N8nSandboxConfig extends EnabledSandboxConfigBase {
 	id?: string;
 }
 
-export type SandboxConfig = DisabledSandboxConfig | DaytonaSandboxConfig | N8nSandboxConfig;
+export interface SubstrateSandboxConfig extends EnabledSandboxConfigBase {
+	provider: 'substrate';
+	id?: string;
+}
+export type SandboxConfig =
+	| DisabledSandboxConfig
+	| DaytonaSandboxConfig
+	| N8nSandboxConfig
+	| SubstrateSandboxConfig;
 
 export type SandboxInstance = WorkspaceSandbox;
 export type SandboxFilesystem = WorkspaceFilesystem;

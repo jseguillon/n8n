@@ -6,6 +6,7 @@ import {
 	type DaytonaSandboxConfig,
 	type FilesystemLifecycleHook,
 	type N8nSandboxConfig,
+	type SubstrateSandboxConfig,
 	type SandboxProvider,
 	type WorkspaceFilesystem,
 	type WorkspaceSandbox,
@@ -386,12 +387,20 @@ export class AgentSandboxRuntimeService {
 						labels,
 						lifecycle,
 					)
-				: await this.resolveN8nSandboxConfig(n8nSandboxId, egressEnabled, lifecycle);
+				: provider === 'substrate'
+					? {
+							provider,
+							enabled: true as const,
+							id: n8nSandboxId,
+							egress: egressEnabled ? ('public' as const) : ('none' as const),
+							timeout: this.agentsConfig.sandboxTimeout,
+						}
+					: await this.resolveN8nSandboxConfig(n8nSandboxId, egressEnabled, lifecycle);
 		return await this.startSandbox(config, projectId, agentId, cacheKey, startOptions);
 	}
 
 	private async startSandbox(
-		config: DaytonaSandboxConfig | N8nSandboxConfig,
+		config: DaytonaSandboxConfig | N8nSandboxConfig | SubstrateSandboxConfig,
 		projectId: string,
 		agentId: string,
 		cacheKey: string,

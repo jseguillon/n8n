@@ -14,11 +14,16 @@ export async function createSandbox(
 	config: SandboxConfig,
 	options: CreateSandboxOptions = {},
 ): Promise<SandboxInstance | undefined> {
+	if (config.enabled && config.provider === 'substrate') {
+		const { SubstrateSandbox } = await import('./substrate-sandbox.js');
+		return new SubstrateSandbox(config, options.logger);
+	}
+	if (config.provider === 'substrate') return undefined;
 	return await Promise.resolve(buildSandbox(config, options));
 }
 
 function buildSandbox(
-	config: SandboxConfig,
+	config: Exclude<SandboxConfig, { enabled: true; provider: 'substrate' }>,
 	options: CreateSandboxOptions = {},
 ): SandboxInstance | undefined {
 	if (!config.enabled) return undefined;
@@ -85,7 +90,7 @@ export function createFilesystem(
 ): SandboxFilesystem | undefined {
 	if (!sandbox) return undefined;
 
-	if (sandbox instanceof N8nSandboxServiceSandbox) {
+	if (sandbox instanceof N8nSandboxServiceSandbox || isDaemonSandbox(sandbox)) {
 		return new N8nSandboxFilesystem(sandbox, options);
 	}
 
@@ -94,4 +99,10 @@ export function createFilesystem(
 	}
 
 	throw new Error(`Unsupported sandbox instance: ${sandbox.name}`);
+}
+
+function isDaemonSandbox(
+	sandbox: SandboxInstance,
+): sandbox is import('./substrate-sandbox').SubstrateSandbox {
+	return sandbox.provider === 'substrate' && 'withClient' in sandbox;
 }

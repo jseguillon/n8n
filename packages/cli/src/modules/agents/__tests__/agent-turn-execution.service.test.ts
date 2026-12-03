@@ -151,6 +151,19 @@ describe('onBeforeFinalize', () => {
 		return { onBeforeFinalize, executions, chatExecutions, sandboxFiles, chunks: outputChunks };
 	}
 
+	it('keeps the workspace awake across a text-only model turn', async () => {
+		const release = vi.fn();
+		const beginTurn = vi.fn(() => release);
+		await runTurn([{ type: 'finish', finishReason: 'stop' }], {
+			workspace: mock<Workspace>({ sandbox: { beginTurn } }),
+			beforeStream: () => {
+				expect(beginTurn).toHaveBeenCalledOnce();
+				expect(release).not.toHaveBeenCalled();
+			},
+		});
+		expect(release).toHaveBeenCalledOnce();
+	});
+
 	it('records how each tool call ran in a test run on the timeline', async () => {
 		const simulation: ToolCallSimulation = {
 			route: 'simulated',

@@ -1,0 +1,7 @@
+# Substrate conversation workspaces
+
+Select `N8N_INSTANCE_AI_SANDBOX_PROVIDER=substrate` and enable the Assistant or Agent sandbox. Use one main in regular execution mode. The server requires `SUBSTRATE_API_ENDPOINT` (gRPC host:port), `SUBSTRATE_SERVER_NAME` (TLS identity), `SUBSTRATE_ROUTER_URL` (HTTPS), `SUBSTRATE_ATESPACE` and `SUBSTRATE_ACTOR_TEMPLATE`. Mount readable files for `SUBSTRATE_CA_FILE`, `SUBSTRATE_TOKEN_FILE` and `SUBSTRATE_ROUTER_CREDENTIAL_FILE` (router client certificate and key in one PEM bundle).
+
+Use a volumes-only ActorTemplate with a durable mount at `/home/user/workspace`. Its image must start the sandbox daemon and include the matching `@n8n/workflow-sdk` and TypeScript tools outside the mount. The Assistant writes workspace files but does not install these packages at runtime. Public Actor workspaces permit HTTP on port 80 and TLS passthrough to all hosts on all ports. Custom Agents also honor the instance’s Agent egress setting. This policy belongs to the Actor, independently of golden snapshot preparation.
+
+At turn start n8n warms the Actor while the model runs. Five minutes after its last turn or outstanding operation ends, n8n requests asynchronous suspension. Reusing the Actor cancels the pending timer. Only durable volumes are snapshotted. Timers live in the main process: if it exits before suspension, the Actor may stay running. The operator owns retention and deletion.

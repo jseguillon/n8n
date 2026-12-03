@@ -736,6 +736,7 @@ function createTerminalGuardOrderService(): TerminalGuardOrderServiceInternals {
 		InstanceAiService.prototype,
 	) as unknown as TerminalGuardOrderServiceInternals;
 	Object.assign(service, {
+		sandboxService: { beginTurn: vi.fn() },
 		agentFactory: { disconnectMcpClients: vi.fn(async () => {}) },
 		settingsService: telemetryContentSettings(),
 	});
@@ -4259,7 +4260,7 @@ describe('InstanceAiService — terminal response guard wiring', () => {
 		Object.assign(service, {
 			inFlightExecutions: new Set<Promise<unknown>>(),
 			browserSessionService: { shutdown: vi.fn(async () => {}) },
-			sandboxService: { stopSandboxExpiryTimers: vi.fn() },
+			sandboxService: { stopSandboxExpiryTimers: vi.fn(), beginTurn: vi.fn() },
 			cloudBrowserTaskService: stubCloudBrowserTaskService(),
 			domainAccessTrackersByThread: new Map(),
 			eventLog: { flushAll: vi.fn(async () => {}) },
@@ -5661,6 +5662,7 @@ describe('InstanceAiService run input gates', () => {
 		};
 		const service = Object.assign(Object.create(InstanceAiService.prototype), {
 			webhookBaseUrl: 'https://acme.example.com/webhook',
+			sandboxService: { beginTurn: vi.fn() },
 			formBaseUrl: 'https://acme.example.com/form',
 			tracing: { createOrchestratorResumeTraceContext: vi.fn(async () => undefined) },
 			adapterService: {
@@ -5837,6 +5839,7 @@ describe('InstanceAiService — user message persistence on cancel', () => {
 
 	function createCancelPersistenceService(): ExecuteRunInternals {
 		const service = Object.create(InstanceAiService.prototype) as unknown as ExecuteRunInternals;
+		Object.assign(service, { sandboxService: { beginTurn: vi.fn() } });
 		service.agentMemory = { saveMessages: vi.fn(async () => {}) };
 		service.eventBus = { publish: vi.fn() };
 		service.terminalOutcome = { evaluateTerminalResponse: vi.fn() };

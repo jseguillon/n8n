@@ -2672,6 +2672,7 @@ export class InstanceAiService {
 		const observedContextWork = new WorkSummaryAccumulator();
 		const skillTelemetry = new InstanceAiSkillTelemetry(orchestratorAgentId(runId));
 
+		const releaseSandbox = this.sandboxService.beginTurn(threadId, user);
 		try {
 			errorReporterExecutionToken = this.instanceAiErrorReporter.beginRun(runId);
 
@@ -3408,6 +3409,7 @@ export class InstanceAiService {
 				},
 			);
 		} finally {
+			releaseSandbox?.();
 			const active = this.runState.getActiveRun(threadId);
 			const stoppedByUser = active?.runId === runId && active.stoppedByUser === true;
 			if (stoppedByUser) await this.persistRunStoppedNote(threadId, user.id);
@@ -3991,9 +3993,11 @@ export class InstanceAiService {
 		 * strip that turn's attachments out of history.
 		 */
 		let resumedRunProducedOutput = false;
+		let releaseSandbox: (() => void) | undefined;
 		const onResumeClaimed = async () => {
 			if (resumeClaimed) return;
 			resumeClaimed = true;
+			releaseSandbox = this.sandboxService.beginTurn(opts.threadId, opts.user);
 			skillTelemetry.bind(opts.orchestrationContext?.skills);
 
 			if (opts.resumeTracing && !resumeTraceRegistered) {
@@ -4541,6 +4545,7 @@ export class InstanceAiService {
 				},
 			);
 		} finally {
+			releaseSandbox?.();
 			const active = this.runState.getActiveRun(opts.threadId);
 			const stoppedByUser = active?.runId === opts.runId && active.stoppedByUser === true;
 			if (stoppedByUser && !skipPostRunCleanup) {

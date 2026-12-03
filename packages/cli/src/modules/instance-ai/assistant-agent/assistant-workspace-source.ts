@@ -25,6 +25,7 @@ export interface AssistantSandboxLease {
 	config: SandboxConfig;
 	threadId: string;
 	user: User;
+	releaseSandbox?: () => void;
 }
 
 /**
@@ -76,10 +77,21 @@ export class AssistantSandboxWorkspaceSource
 		const config = await this.sandboxService.resolveSandboxConfig(user);
 		if (!config.enabled) return undefined;
 		this.activeTurns.set(threadId, randomUUID());
-		return { config, threadId, user };
+		return {
+			config,
+			threadId,
+			user,
+			...(config.provider === 'substrate' && {
+				releaseSandbox: this.sandboxService.beginTurn(threadId, user),
+			}),
+		};
 	}
 
-	async release({ threadId }: SystemAgentWorkspaceScope): Promise<void> {
+	async release(
+		{ threadId }: SystemAgentWorkspaceScope,
+		lease?: AssistantSandboxLease,
+	): Promise<void> {
+		lease?.releaseSandbox?.();
 		this.activeTurns.delete(threadId);
 	}
 

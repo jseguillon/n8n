@@ -166,7 +166,7 @@ function withThreadScopedSandboxIdentity(
 ): SandboxConfig {
 	if (!config.enabled) return config;
 
-	if (config.provider === 'n8n-sandbox') {
+	if (config.provider === 'n8n-sandbox' || config.provider === 'substrate') {
 		return { ...config, id: buildThreadScopedSandboxUuid(threadId, scheme) };
 	}
 
@@ -321,6 +321,7 @@ export class InstanceAiSandboxService {
 				refreshSkewMs: daytonaTokenRefreshSkewMs,
 			};
 		}
+		if (provider === 'substrate') return { provider, enabled: true, timeout: sandboxTimeout };
 
 		return {
 			enabled: true,
@@ -334,7 +335,7 @@ export class InstanceAiSandboxService {
 
 	async resolveSandboxConfig(user: User): Promise<SandboxConfig> {
 		const base = this.getSandboxConfigFromEnv();
-		if (!base.enabled) return base;
+		if (!base.enabled || base.provider === 'substrate') return base;
 		if (base.provider === 'daytona') {
 			// If AI assistant service is available, route Daytona calls through its sandbox proxy
 			if (this.options.aiService.isProxyEnabled()) {
@@ -386,6 +387,23 @@ export class InstanceAiSandboxService {
 			...base,
 			serviceUrl: sandbox.serviceUrl ?? base.serviceUrl,
 			apiKey: sandbox.apiKey ?? base.apiKey,
+		};
+	}
+
+	beginTurn(threadId: string, user: User) {
+		if (
+			!this.instanceAiConfig.sandboxEnabled ||
+			this.instanceAiConfig.sandboxProvider !== 'substrate'
+		)
+			return undefined;
+		const release = this.getOrCreateWorkspaceEntry(threadId, user)
+			.then((entry) => entry?.sandbox.beginTurn?.())
+			.catch(() => {
+				this.logger.warn('Failed to warm Assistant sandbox', { threadId });
+				return undefined;
+			});
+		return () => {
+			void release.then((finish) => finish?.());
 		};
 	}
 
