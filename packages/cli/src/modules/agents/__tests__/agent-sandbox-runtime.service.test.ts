@@ -132,7 +132,7 @@ describe('AgentSandboxRuntimeService', () => {
 		createFilesystemMock.mockReturnValue(mock<WorkspaceFilesystem>());
 	});
 
-	it.each(['daytona', 'n8n-sandbox'] as const)(
+	it.each(['daytona', 'n8n-sandbox', 'substrate'] as const)(
 		'under disabled policy, blocks %s egress for workspace and knowledge sandboxes even if an agent requests it',
 		async (provider) => {
 			const service = makeService({
@@ -154,7 +154,7 @@ describe('AgentSandboxRuntimeService', () => {
 		},
 	);
 
-	it.each(['daytona', 'n8n-sandbox'] as const)(
+	it.each(['daytona', 'n8n-sandbox', 'substrate'] as const)(
 		'under opt-in policy, keeps %s workspace egress off by default and enables it only when the agent opts in',
 		async (provider) => {
 			const service = makeService({
@@ -195,7 +195,7 @@ describe('AgentSandboxRuntimeService', () => {
 		},
 	);
 
-	it.each(['daytona', 'n8n-sandbox'] as const)(
+	it.each(['daytona', 'n8n-sandbox', 'substrate'] as const)(
 		'under opt-out policy, keeps %s public workspace identity by default, lets an agent disable egress, and keeps knowledge egress disabled',
 		async (provider) => {
 			const service = makeService({
