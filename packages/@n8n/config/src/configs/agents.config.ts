@@ -95,6 +95,10 @@ export class AgentsConfig {
 	@Env('N8N_AGENTS_AI_SANDBOX_ENABLED')
 	sandboxEnabled: boolean = false;
 
+	/** JSON array of Substrate templates available in the Agent builder. Each entry specifies an ID, label, template name and optional snapshot tag. Agent authors set outbound TLS destinations in the builder. */
+	@Env('N8N_AGENTS_SUBSTRATE_PROFILES')
+	substrateProfiles: string = '[]';
+
 	/** Docker image for the Daytona sandbox (default: daytonaio/sandbox:0.5.0). */
 	@Env('N8N_AGENTS_AI_SANDBOX_IMAGE')
 	sandboxImage: string = 'daytonaio/sandbox:0.5.0';

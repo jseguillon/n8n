@@ -211,6 +211,7 @@ export class SubAgentBackgroundRunner {
 					context.projectId,
 					job.parentAgentId,
 					scope.principalHash,
+					...(metadata.parentProfileId ? [metadata.parentProfileId] : []),
 				)
 			: undefined;
 		const started = createDeferredPromise();
@@ -324,6 +325,7 @@ export class SubAgentBackgroundRunner {
 					context.projectId,
 					job.parentAgentId,
 					scope.principalHash,
+					...(metadata.parentProfileId ? [metadata.parentProfileId] : []),
 				)
 			: undefined;
 		const controller = new AbortController();

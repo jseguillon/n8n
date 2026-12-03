@@ -838,7 +838,10 @@ function createHostMetadata(
 					resumeContext: createResumeContext(runtimeSource.source),
 					runtimeSnapshot: JSON.stringify(runtimeSource),
 					difficulty: context.selfDelegationDifficulty,
-					sharedWorkspace: context.parentWorkspaceHandle !== undefined,
+					sharedWorkspace:
+						context.parentWorkspaceHandle !== undefined &&
+						!runtimeSource.source.config.config?.sandboxProfile,
+					parentProfileId: context.parentWorkspaceHandle?.profileSelection,
 					messageContext: context.parentMessageContext ?? null,
 				}),
 			),

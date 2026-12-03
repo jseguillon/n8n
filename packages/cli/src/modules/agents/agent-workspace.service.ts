@@ -8,6 +8,7 @@ import {
 } from '@n8n/agents';
 import { Logger } from '@n8n/backend-common';
 import { AgentsConfig } from '@n8n/config';
+import type { WorkspaceSelection } from '@n8n/api-types';
 import { Time } from '@n8n/constants';
 import { Service } from '@n8n/di';
 import { sanitizeSandboxErrorDetail } from '@n8n/utils/redaction/sanitize-sandbox-error-detail';
@@ -43,6 +44,7 @@ export class AgentWorkspaceService {
 		projectId: string,
 		agentId: string,
 		principalHash: AgentSandboxPrincipalHash,
+		profileId?: WorkspaceSelection,
 	): Promise<AgentWorkspaceAcquisition> {
 		this.agentSandboxRuntimeService.assertSandboxConfiguration(projectId, agentId);
 		// The sandbox boots lazily on first filesystem/command use: the scope below
@@ -54,6 +56,7 @@ export class AgentWorkspaceService {
 			agentId,
 			principalHash,
 			{
+				...(profileId && { profileId }),
 				onFilesystemInit: ({ filesystem }) => {
 					this.reconcileToolResultsInBackground(
 						runtime.cacheKey,

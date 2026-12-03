@@ -464,6 +464,12 @@ export type FrontendModuleSettings = {
 	 */
 	agents?: {
 		enabled?: boolean;
+		sandboxProfiles?: Array<{
+			id: string;
+			label: string;
+			template: string;
+			legacyTlsHosts?: string[];
+		}>;
 		/**
 		 * Enabled agent sub-feature modules. Each token unlocks a specific
 		 * capability inside the agents module (see the backend's

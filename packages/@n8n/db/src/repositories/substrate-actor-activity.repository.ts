@@ -1,6 +1,6 @@
 import { Service } from '@n8n/di';
 import { OperationalError } from '@n8n/errors';
-import { DataSource } from '@n8n/typeorm';
+import { DataSource, In, Like } from '@n8n/typeorm';
 
 import { SubstrateActorActivity } from '../entities/substrate-actor-activity';
 import { TransactionRunner } from '../services/transaction';
@@ -257,5 +257,16 @@ export class SubstrateActorActivityRepository {
 
 	async deleteActor(actorId: string): Promise<void> {
 		await this.rows.delete({ actorId });
+	}
+
+	async findProfileActorIds(workspaceId: string, fingerprints: string[]): Promise<string[]> {
+		const rows = await this.rows.find({
+			select: { actorId: true },
+			where: {
+				actorId: Like(`n8n-${workspaceId}-%`),
+				connectionFingerprint: In(fingerprints),
+			},
+		});
+		return rows.map(({ actorId }) => actorId);
 	}
 }

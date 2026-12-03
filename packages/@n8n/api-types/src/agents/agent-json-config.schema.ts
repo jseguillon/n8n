@@ -4,6 +4,7 @@ import { isDraftAgentConfig } from './agent-config-lifecycle';
 import { AgentIntegrationConfigSchema } from './agent-integration.schema';
 import { AGENT_MODEL_STRING_REGEX } from './model-providers';
 import { AGENT_REASONING_LEVELS } from './reasoning';
+import { workspaceSelectionSchema } from './workspace-profile';
 /**
  * Regex for valid custom tool ids. Shared with the backend service layer
  * so validation stays in sync with the JSON config schema.
@@ -679,6 +680,7 @@ export const AgentJsonConfigBaseSchema = z.object({
 	config: z
 		.object({
 			reasoning: z.enum(AGENT_REASONING_LEVELS).optional(),
+			sandboxProfile: workspaceSelectionSchema.optional(),
 			promptCaching: PromptCachingConfigSchema.optional(),
 			webSearch: WebSearchConfigSchema.optional(),
 			toolCallConcurrency: z.number().int().min(1).max(100).optional(),

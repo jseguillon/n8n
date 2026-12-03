@@ -189,12 +189,29 @@ Existing Actor policies remain unchanged. Changing the file affects newly
 created Actors and Actors without a policy; it does not reconcile existing
 policies. Use Substrate's policy API or CLI to change an existing policy.
 
-When the variable is unset, n8n makes no egress-policy calls. Substrate denies
+For workspaces using the instance default, when the variable is unset, n8n makes no egress-policy calls. Substrate denies
 unmatched DNS and outbound traffic, so package downloads need an existing policy
 or a configured default. Egress policy files and rules are server-managed, not
 editable through an n8n credential or the sandbox connection form.
 
 ## Workspace preparation
+
+### Per-Agent workspace profiles
+
+Set `N8N_AGENTS_SUBSTRATE_PROFILES` to a JSON array of software choices, for example `[{"id":"render","label":"Video assembly","template":"ffmpeg-v1"}]`. Set `actorTag` only to start from a particular dependency snapshot. The catalog does not need any network settings. A template's golden egress policy applies during template preparation and is separate from the workspace Actor's own policy.
+
+On the Build tab, open **Actor configuration** above Skills. Choose the template and enter the Actor's egress patterns on separate lines or separated by commas. A blank list means offline; `*` permits all TLS hostnames on port 443. Both work on any template. Changing the template preserves the draft rules. n8n uses the rules saved with this Agent version when it creates the Actor's `default` egress policy before resume. It does not change the ActorTemplate or its golden policy.
+
+| Editor pattern | Enforced by ATE |
+| --- | --- |
+| `upload.wikimedia.org` or `^upload\.wikimedia\.org$` | One exact hostname |
+| `^(en\|fr)\.wikipedia\.org$` | `en.wikipedia.org` and `fr.wikipedia.org` |
+| `^[^.]+\.wikipedia\.org$` or `*.wikipedia.org` | One subdomain label; neither the apex nor deeper subdomains |
+| `^.*$` or `*` | Any TLS hostname on port 443 |
+
+This is a whole-host regex subset, case-insensitive for DNS. Escape literal dots in regexes. Label alternatives can appear in more than one position. The server rejects unsupported expressions and expansions above 64 hosts. In particular it will not turn an arbitrary-depth suffix regex into an ATE one-label wildcard. This setting does not match URL paths or allow arbitrary TCP traffic.
+
+The Agent stores the selected ID and host list in `config.sandboxProfile`. Older string selections keep the operator's defaults. When unset, existing Agents use the instance default and delegated Agents share the parent's scoped workspace as before. A configured child with an explicit profile uses its own workspace Actor. A changed template, tag or effective host list gets a fresh Actor rather than reusing files or policy from the old one. The shared knowledge sandbox and Assistant sandbox retain their existing instance settings. For a worked example, see [Five days on Wikipedia](../examples/substrate-newsroom/README.md).
 
 A command's `executionTimeMs` measures daemon execution, in milliseconds.
 The Assistant turn also includes model calls, lazy workspace setup, router wake,

@@ -24,6 +24,7 @@ import type {
 	AgentSandboxRuntimeService,
 } from '../agent-sandbox-runtime.service';
 import type { AgentWorkspaceService } from '../agent-workspace.service';
+import { hashAgentSandboxPrincipal } from '../agent-sandbox-principal';
 import type { N8NCheckpointStorage } from '../integrations/n8n-checkpoint-storage';
 import type { N8nMemory } from '../integrations/n8n-memory';
 import type * as FromJsonConfig from '../json-config/from-json-config';
@@ -96,9 +97,13 @@ function makeService(sandboxFilesEnabled = true) {
 async function reconstructSubAgent(
 	service: AgentRuntimeReconstructionService,
 	parentWorkspace?: { handle: AgentSandboxRuntime; delegationThreadId: string },
+	profileId?: string,
 ) {
 	return await service.reconstructFromResolvedSource({
-		config,
+		config: profileId ? { ...config, config: { sandboxProfile: profileId } } : config,
+		...(profileId && {
+			sandboxPrincipalHash: hashAgentSandboxPrincipal({ type: 'n8n-user', userId: 'user-1' }),
+		}),
 		memoryOwnerAgentId: 'child-agent-1',
 		projectId: 'project-1',
 		credentialProvider: mock<CredentialProvider>(),
@@ -175,5 +180,28 @@ describe('AgentRuntimeReconstructionService — sub-agent workspace', () => {
 		expect(builtAgent.tool).not.toHaveBeenCalledWith(
 			expect.objectContaining({ name: 'import_files' }),
 		);
+	});
+
+	it('acquires the configured child workspace and never falls back to its parent', async () => {
+		const { service, workspaceService } = makeService(false);
+		const parent = { handle: mock<AgentSandboxRuntime>(), delegationThreadId: 'thread-1' };
+		const workspace = mock<agents.Workspace>();
+		workspaceService.getAgentWorkspace.mockResolvedValue({
+			workspace,
+			handle: mock<AgentSandboxRuntime>(),
+		});
+		await reconstructSubAgent(service, parent, 'render');
+		expect(workspaceService.getAgentWorkspace).toHaveBeenCalledWith(
+			'project-1',
+			'child-agent-1',
+			expect.any(String),
+			'render',
+		);
+		expect(builtAgent.workspace).toHaveBeenCalledWith(workspace);
+		workspaceService.getAgentWorkspace.mockRejectedValue(new Error('Profile unavailable'));
+		await expect(reconstructSubAgent(service, parent, 'render')).rejects.toThrow(
+			'Profile unavailable',
+		);
+		expect(workspaceService.getDelegatedAgentWorkspace).not.toHaveBeenCalled();
 	});
 });

@@ -1174,8 +1174,12 @@ export class AgentRuntimeReconstructionService {
 	}
 
 	private async attachWorkspaceAndKnowledge(params: RuntimeDependencies) {
-		if (params.runtimeProfile === 'inline' || !this.agentSandboxRuntimeService.isEnabled())
+		if (params.runtimeProfile === 'inline') return undefined;
+		if (!this.agentSandboxRuntimeService.isEnabled()) {
+			if (params.config.config?.sandboxProfile)
+				throw new UserError('The selected workspace profile requires an enabled Substrate sandbox');
 			return undefined;
+		}
 		const parentWorkspaceHandle = await this.attachWorkspace(params);
 		throwIfAborted(params.abortSignal);
 		const { agent, agentId, projectId } = params;
@@ -1219,8 +1223,9 @@ export class AgentRuntimeReconstructionService {
 		params: RuntimeDependencies,
 	): Promise<AgentSandboxRuntime | undefined> {
 		const { agentId, projectId, runtimeProfile, parentWorkspace, sandboxPrincipalHash } = params;
-		if (runtimeProfile === 'sub-agent') {
-			// Delegated runs use the parent's sandbox only.
+		const profileId = params.config.config?.sandboxProfile;
+		if (runtimeProfile === 'sub-agent' && !profileId) {
+			// Without an explicit profile, keep the existing delegated workspace.
 			if (parentWorkspace) {
 				await this.attachWorkspaceTools(
 					params,
@@ -1242,12 +1247,14 @@ export class AgentRuntimeReconstructionService {
 				projectId,
 				agentId,
 				sandboxPrincipalHash,
+				...(profileId ? [profileId] : []),
 			);
 			throwIfAborted(params.abortSignal);
 			await this.attachWorkspaceTools(params, workspace);
 			return handle;
 		} catch (error) {
 			throwIfAborted(params.abortSignal);
+			if (profileId) throw error;
 			this.logger.warn('Failed to attach agent workspace', {
 				projectId,
 				agentId,

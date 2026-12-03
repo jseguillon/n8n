@@ -284,12 +284,39 @@ export class AgentsModule implements ModuleInterface {
 		);
 		const aiService = Container.get(AiService);
 		const proxyEnabled = aiService.isProxyEnabled();
+		const sandboxProfiles =
+			config.substrateProfiles && config.substrateProfiles !== '[]'
+				? await this.workspaceProfiles(config)
+				: [];
 		return {
+			...(sandboxProfiles.length > 0 && { sandboxProfiles }),
 			enabled: await Container.get(AgentsSettingsService).getEnabled(),
 			modules: [...config.modules],
 			knowledgeBaseEnabled: Container.get(KnowledgeAvailabilityService).isFileKnowledgeEnabled(),
 			proxyEnabled,
 		};
+	}
+
+	private async workspaceProfiles(config: AgentsConfig) {
+		const { SandboxSettingsService } = await import('@/services/sandbox-settings.service.js');
+		const settings = Container.get(SandboxSettingsService);
+		if (!settings.isAgentSandboxEnabled() || settings.getProvider() !== 'substrate') return [];
+		const { PostHogClient } = await import('@n8n/backend-services');
+		const { SUBSTRATE_SANDBOX_FLAG } = await import('@n8n/api-types');
+		if (
+			(await Container.get(PostHogClient).getFeatureFlagForInstance(SUBSTRATE_SANDBOX_FLAG)) !==
+			true
+		)
+			return [];
+		const { readWorkspaceProfiles } = await import('./substrate-workspace-profiles.js');
+		return readWorkspaceProfiles(config.substrateProfiles).map(
+			({ id, label, template, legacyTlsHosts }) => ({
+				id,
+				label,
+				template,
+				...(legacyTlsHosts?.length && { legacyTlsHosts }),
+			}),
+		);
 	}
 
 	async entities() {

@@ -79,7 +79,7 @@ each child's selected model. There is no feature flag or Agent Builder setting.
 
 ## Workspace and knowledge tools
 
-Attach condition: The sandbox is on and the agent is not an inline agent. The runtime attaches them through `agent.workspace(...)` in `attachWorkspaceAndKnowledge`. A delegated sub-agent gets the same tools scoped to its own folder in the parent workspace.
+Attach condition: The sandbox is on and the agent is not an inline agent. The runtime attaches them through `agent.workspace(...)` in `attachWorkspaceAndKnowledge`. A configured sub-agent with a Substrate workspace profile gets its own Actor. A delegated sub-agent without a profile uses its own folder in the parent workspace when a parent handle is available.
 
 Source: [`packages/@n8n/agents/src/workspace/tools/`](../../../../@n8n/agents/src/workspace/tools/).
 

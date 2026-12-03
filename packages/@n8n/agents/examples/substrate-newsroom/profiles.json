@@ -1,0 +1,18 @@
+[
+	{
+		"id": "wiki-research",
+		"label": "Wikipedia research",
+		"template": "wiki-research-v1"
+	},
+	{
+		"id": "news-cards",
+		"label": "Illustrated news cards",
+		"template": "pillow-fonts-v1"
+	},
+	{
+		"id": "news-voice",
+		"label": "Narration and captions",
+		"template": "piper-whisper-v1"
+	},
+	{ "id": "news-render", "label": "Video assembly", "template": "ffmpeg-v1" }
+]

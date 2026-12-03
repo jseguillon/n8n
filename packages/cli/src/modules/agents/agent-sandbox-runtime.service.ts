@@ -12,7 +12,7 @@ import {
 	type WorkspaceSandbox,
 } from '@n8n/agents/sandbox';
 import { Logger } from '@n8n/backend-common';
-import { SUBSTRATE_SANDBOX_FLAG } from '@n8n/api-types';
+import { SUBSTRATE_SANDBOX_FLAG, type WorkspaceSelection } from '@n8n/api-types';
 import { PostHogClient } from '@n8n/backend-services';
 import { AgentsConfig } from '@n8n/config';
 import { Service } from '@n8n/di';
@@ -26,6 +26,11 @@ import { SandboxSettingsService } from '@/services/sandbox-settings.service';
 import { SubstrateActorLifecycleService } from '@/services/substrate-actor-lifecycle.service';
 
 import type { AgentSandboxPrincipalHash } from './agent-sandbox-principal';
+import {
+	profileWorkspaceId,
+	resolveWorkspaceProfile,
+	type WorkspaceProfile,
+} from './substrate-workspace-profiles';
 import { AgentRepository } from './repositories/agent.repository';
 import { getAgentOrThrow } from './utils/get-agent-or-throw';
 
@@ -51,12 +56,14 @@ type SandboxLifecycle = Pick<
 >;
 
 interface SandboxStartOptions {
+	profile?: WorkspaceProfile;
 	/** When false, skip the eager network boot — the sandbox self-starts on first I/O. */
 	eagerStart: boolean;
 	onFilesystemInit?: FilesystemLifecycleHook;
 }
 
 export interface AgentSandboxRuntime {
+	profileSelection?: WorkspaceSelection;
 	provider: SandboxProvider;
 	sandbox: WorkspaceSandbox;
 	filesystem: WorkspaceFilesystem;
@@ -167,15 +174,23 @@ export class AgentSandboxRuntimeService {
 		projectId: string,
 		agentId: string,
 		principalHash: AgentSandboxPrincipalHash,
-		options?: { onFilesystemInit?: FilesystemLifecycleHook },
+		options?: { onFilesystemInit?: FilesystemLifecycleHook; profileId?: WorkspaceSelection },
 	): Promise<AgentSandboxRuntime> {
 		const provider = this.sandboxSettingsService.getProvider();
-		const sandboxId = buildWorkspaceSandboxId({
+		const profile =
+			options?.profileId === undefined
+				? undefined
+				: resolveWorkspaceProfile(this.agentsConfig.substrateProfiles, options.profileId);
+		if (options?.profileId !== undefined && (provider !== 'substrate' || !profile)) {
+			throw new OperationalError('The selected Substrate workspace profile is unavailable');
+		}
+		const baseId = buildWorkspaceSandboxId({
 			instanceId: this.instanceSettings.instanceId,
 			projectId,
 			agentId,
 			principalHash,
 		});
+		const sandboxId = profile ? profileWorkspaceId(baseId, profile) : baseId;
 		return await this.acquireSandboxByIdentity(
 			projectId,
 			agentId,
@@ -194,6 +209,7 @@ export class AgentSandboxRuntimeService {
 			// Workspace sandboxes boot lazily on first filesystem/command use.
 			{
 				eagerStart: false,
+				profile,
 				...(options?.onFilesystemInit ? { onFilesystemInit: options.onFilesystemInit } : {}),
 			},
 		);
@@ -330,6 +346,21 @@ export class AgentSandboxRuntimeService {
 				throw new OperationalError('Agent knowledge sandbox does not support provider destroy');
 			}
 			await sandbox.deleteRemote();
+			if (substrate && labels[LABEL_SANDBOX_KIND] === 'workspace') {
+				for (const actorId of await this.substrateActorLifecycle.findProfileActorIds(
+					sandboxId,
+					substrate.connection,
+				)) {
+					const profileSandbox = await createSandbox({
+						...substrate,
+						id: actorId.slice('n8n-'.length),
+					});
+					if (!profileSandbox?.deleteRemote)
+						throw new OperationalError('Substrate workspace teardown is unavailable');
+					await profileSandbox.deleteRemote();
+					await this.substrateActorLifecycle.forgetActor(actorId);
+				}
+			}
 		} catch (error) {
 			this.logger.warn('Failed to destroy agent knowledge sandbox', {
 				projectId,
@@ -356,7 +387,7 @@ export class AgentSandboxRuntimeService {
 
 		const config =
 			provider === 'substrate'
-				? await this.resolveSubstrateSandboxConfig(n8nSandboxId, lifecycle)
+				? await this.resolveSubstrateSandboxConfig(n8nSandboxId, lifecycle, startOptions.profile)
 				: provider === 'daytona'
 					? await this.resolveDaytonaSandboxConfig(projectId, daytonaName, labels, lifecycle)
 					: await this.resolveN8nSandboxConfig(n8nSandboxId, lifecycle);
@@ -366,6 +397,7 @@ export class AgentSandboxRuntimeService {
 	private async resolveSubstrateSandboxConfig(
 		sandboxId: string,
 		lifecycle: SandboxLifecycle,
+		profile?: WorkspaceProfile,
 	): Promise<SubstrateSandboxConfig> {
 		if ((await this.postHogClient.getFeatureFlagForInstance(SUBSTRATE_SANDBOX_FLAG)) !== true) {
 			throw new NotFoundError('Not found');
@@ -373,6 +405,16 @@ export class AgentSandboxRuntimeService {
 		const config = await this.sandboxSettingsService.getSubstrateConfig();
 		return {
 			...config,
+			...(profile && {
+				connection: {
+					...config.connection,
+					template: profile.template,
+					actorTag: profile.actorTag,
+					previousTemplates: [],
+					egressPolicyFile: undefined,
+					profileTlsHosts: profile.tlsHosts,
+				},
+			}),
 			id: sandboxId,
 			ephemeral: lifecycle.ephemeral ?? false,
 			onOperation: this.substrateActorLifecycle.createOperationRecorder(config.connection, {
@@ -417,6 +459,9 @@ export class AgentSandboxRuntimeService {
 			filesystem,
 			workspaceRoot,
 			cacheKey: `${cacheKey}:${sandbox.id}`,
+			...(startOptions.profile && {
+				profileSelection: { id: startOptions.profile.id, tlsHosts: startOptions.profile.tlsHosts },
+			}),
 		};
 	}
 

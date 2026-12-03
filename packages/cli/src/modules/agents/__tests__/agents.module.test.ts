@@ -11,6 +11,7 @@ import {
 	AgentProjectLookupProxy,
 	FavoriteResourceResolverRegistry,
 	ExecutionDataJsonStore,
+	PostHogClient,
 } from '@n8n/backend-services';
 import { SandboxSettingsService } from '@/services/sandbox-settings.service';
 import { ServiceAccountProjects } from '@/services/service-account-projects';
@@ -215,7 +216,7 @@ describe('AgentsModule', () => {
 		])(
 			'reports knowledgeBaseEnabled=$knowledgeBaseEnabled for sandbox=$isSandboxEnabled and knowledge module=$isKnowledgeActive, independent of proxy=$proxyEnabled',
 			async ({ isSandboxEnabled, isKnowledgeActive, proxyEnabled, knowledgeBaseEnabled }) => {
-				Container.set(AgentsConfig, mock<AgentsConfig>({ modules: [] }));
+				Container.set(AgentsConfig, mock<AgentsConfig>({ modules: [], substrateProfiles: '[]' }));
 				Container.set(
 					KnowledgeAvailabilityService,
 					makeKnowledgeAvailabilityService({ isSandboxEnabled, isKnowledgeActive }),
@@ -226,6 +227,34 @@ describe('AgentsModule', () => {
 
 				expect(settings.knowledgeBaseEnabled).toBe(knowledgeBaseEnabled);
 				expect(settings.proxyEnabled).toBe(proxyEnabled);
+			},
+		);
+
+		it.each([true, false])(
+			'lists operator profiles only on an enabled Substrate instance (%s)',
+			async (enabled) => {
+				const profile = { id: 'render', label: 'Render', template: 'video' };
+				Container.set(
+					AgentsConfig,
+					mock<AgentsConfig>({
+						modules: [],
+						substrateProfiles: JSON.stringify([{ ...profile, actorTag: 'seed' }]),
+					}),
+				);
+				Container.set(KnowledgeAvailabilityService, makeKnowledgeAvailabilityService());
+				Container.set(AiService, mock<AiService>());
+				Container.set(
+					SandboxSettingsService,
+					mock<SandboxSettingsService>({
+						isAgentSandboxEnabled: () => true,
+						getProvider: () => 'substrate',
+					}),
+				);
+				Container.set(
+					PostHogClient,
+					mock<PostHogClient>({ getFeatureFlagForInstance: async () => enabled }),
+				);
+				expect((await module.settings()).sandboxProfiles).toEqual(enabled ? [profile] : undefined);
 			},
 		);
 	});

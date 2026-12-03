@@ -3,7 +3,7 @@ import {
 	type ApprovalResumePayload,
 	type SerializableAgentState,
 } from '@n8n/agents';
-import { SUB_AGENT_TASK_DIFFICULTIES } from '@n8n/api-types';
+import { SUB_AGENT_TASK_DIFFICULTIES, workspaceSelectionSchema } from '@n8n/api-types';
 import { z } from 'zod';
 
 import { isIntegrationMessageContext } from '../integrations/integration-message-context';
@@ -34,6 +34,7 @@ const backgroundStateSchema = z.object({
 	runtimeSnapshot: z.string().optional(),
 	difficulty: z.enum(SUB_AGENT_TASK_DIFFICULTIES).optional(),
 	sharedWorkspace: z.boolean(),
+	parentProfileId: workspaceSelectionSchema.optional(),
 	messageContext: z.custom<IntegrationMessageContext>(isIntegrationMessageContext).nullable(),
 });
 

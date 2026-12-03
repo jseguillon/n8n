@@ -147,6 +147,15 @@ export class SubstrateActorLifecycleService {
 		await this.activityRepository.deleteActor(actorId);
 	}
 
+	async findProfileActorIds(workspaceId: string, connection: SubstrateSandboxConfig['connection']) {
+		return await this.activityRepository.findProfileActorIds(workspaceId, [
+			connectionFingerprint(connection),
+			...(connection.previousTemplates ?? []).map((template) =>
+				connectionFingerprint({ ...connection, template }),
+			),
+		]);
+	}
+
 	async cleanupIdleActors(signal?: AbortSignal, now = Date.now()): Promise<void> {
 		const config = await this.sandboxSettingsService.getSubstrateConfigForCleanup();
 		if (!config) return;

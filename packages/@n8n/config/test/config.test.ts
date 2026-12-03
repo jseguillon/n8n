@@ -808,6 +808,7 @@ describe('GlobalConfig', () => {
 			maxTotalMb: 1536,
 			maxImportMb: 200,
 			sandboxWorkspaceAutoStopMinutes: 5,
+			substrateProfiles: '[]',
 			sandboxWorkspaceAutoDeleteMinutes: 1440,
 			sandboxKnowledgeAutoStopMinutes: 15,
 			sandboxKnowledgeAutoDeleteMinutes: 10080,
@@ -883,6 +884,7 @@ describe('GlobalConfig', () => {
 
 		expect(config.agents).toMatchObject({
 			sandboxWorkspaceAutoStopMinutes: 7,
+			substrateProfiles: '[]',
 			sandboxWorkspaceAutoDeleteMinutes: 2_000,
 			sandboxKnowledgeAutoStopMinutes: 20,
 			sandboxKnowledgeAutoDeleteMinutes: -1,

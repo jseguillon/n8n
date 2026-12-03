@@ -25,6 +25,7 @@ import AgentTriggersSection from './AgentTriggersSection.vue';
 import { provideAgentPersonalisation } from '../channels/agentPersonalisation';
 import AgentIdentityHeader from './AgentIdentityHeader.vue';
 import AgentInfoPanel from './AgentInfoPanel.vue';
+import AgentActorPanel from './AgentActorPanel.vue';
 import AgentFilesPanel from './AgentFilesPanel.vue';
 import AgentMemoryEntriesPanel from './AgentMemoryEntriesPanel.vue';
 import AgentVectorStoresPanel from './AgentVectorStoresPanel.vue';
@@ -236,6 +237,18 @@ defineExpose({ onSetupTaskAction });
 						:project-id="projectId"
 						@update:config="(changes, meta) => emit('update:config', changes, meta)"
 						@draft:config="emit('draft:config')"
+					/>
+
+					<AgentActorPanel
+						v-if="
+							settingsStore.moduleSettings.agents?.sandboxProfiles?.length ||
+							localConfig?.config?.sandboxProfile
+						"
+						:key="`${projectId}:${agentId}`"
+						:config="localConfig"
+						:profiles="settingsStore.moduleSettings.agents?.sandboxProfiles ?? []"
+						:disabled="childrenDisabled"
+						@update:config="emit('update:config', $event)"
 					/>
 
 					<AgentPanel

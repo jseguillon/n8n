@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { isDeepStrictEqual } from 'node:util';
 import type { Root } from 'protobufjs';
 import { z } from 'zod';
 
@@ -19,6 +20,8 @@ export interface SubstrateConnection {
 	serverName: string;
 	/** Server-owned JSON policy copied to Actors that have no policy. */
 	egressPolicyFile?: string;
+	/** Exact TLS host allowlist for an operator-defined workspace profile. Empty denies all egress. */
+	profileTlsHosts?: string[];
 }
 
 const egressDestinationSchema = z
@@ -83,6 +86,7 @@ message TlsPassthroughRule { repeated string hostnames = 1; Ports ports = 2; }
 message Ports { AllPorts all = 1; repeated int32 numbers = 2; }
 message AllPorts {}
 message CreateActorEgressPolicyRequest { ObjectRef actor = 1; EgressPolicy egress_policy = 2; }
+message GetActorEgressPolicyRequest { ObjectRef actor = 1; string name = 2; }
 `;
 let protocol: Root | undefined;
 const actorSchema = z.object({
@@ -107,6 +111,7 @@ export class SubstrateControl {
 			| 'ResumeActor'
 			| 'SuspendActor'
 			| 'DeleteActor'
+			| 'GetActorEgressPolicy'
 			| 'CreateActorEgressPolicy',
 		name: string,
 		egressPolicy?: SubstrateEgressPolicy,
@@ -168,18 +173,21 @@ export class SubstrateControl {
 						}
 					: method === 'SuspendActor'
 						? { actor: ref, options: { mode: 2 } }
-						: { actor: ref };
+						: method === 'GetActorEgressPolicy'
+							? { actor: ref, name: 'default' }
+							: { actor: ref };
 		try {
 			return await new Promise<unknown>((resolve, reject) => {
 				client.makeUnaryRequest(
 					`/${API_PACKAGE}.Control/${method}`,
 					(value: object) => Buffer.from(type.encode(type.fromObject(value)).finish()),
-					(buffer: Buffer) =>
-						method === 'GetActor'
-							? schema
-									.lookupType(`${API_PACKAGE}.Actor`)
-									.toObject(schema.lookupType(`${API_PACKAGE}.Actor`).decode(buffer))
-							: undefined,
+					(buffer: Buffer) => {
+						if (method !== 'GetActor' && method !== 'GetActorEgressPolicy') return undefined;
+						const result = schema.lookupType(
+							`${API_PACKAGE}.${method === 'GetActor' ? 'Actor' : 'EgressPolicy'}`,
+						);
+						return result.toObject(result.decode(buffer), { arrays: true });
+					},
 					request,
 					metadata,
 					{ deadline: Date.now() + this.timeoutMs },
@@ -214,12 +222,28 @@ export class SubstrateControl {
 			} catch (error) {
 				// An Actor's existing policy remains authoritative.
 				if (!isSubstrateStatus(error, status.ALREADY_EXISTS)) throw error;
+				if (this.connection.profileTlsHosts !== undefined) {
+					const existing = z
+						.object({ rules: egressPolicySchema.shape.rules })
+						.parse(await this.call('GetActorEgressPolicy', name));
+					if (!isDeepStrictEqual(existing.rules, policy.rules))
+						throw new Error(
+							'The existing Actor does not match the selected workspace egress policy',
+						);
+				}
 			}
 		}
 		await this.call('ResumeActor', name);
 	}
 
 	private async readDefaultEgressPolicy(): Promise<SubstrateEgressPolicy | undefined> {
+		const hosts = this.connection.profileTlsHosts;
+		if (hosts !== undefined)
+			return {
+				rules: hosts.length
+					? [{ tlsPassthrough: { hostnames: hosts, ports: { numbers: [443] } } }]
+					: [],
+			};
 		if (!this.connection.egressPolicyFile) return undefined;
 		const contents = await readFile(this.connection.egressPolicyFile, 'utf8').catch(() => {
 			throw new Error('The server Substrate egress policy file could not be read');

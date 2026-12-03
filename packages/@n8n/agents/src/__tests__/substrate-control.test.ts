@@ -107,6 +107,40 @@ describe('SubstrateControl', () => {
 		]);
 	});
 
+	it.each([true, false])(
+		'resumes a profiled Actor only if its existing policy matches: %s',
+		async (matches) => {
+			const policy = {
+				rules: [{ tlsPassthrough: { hostnames: ['en.wikipedia.org'], ports: { numbers: [443] } } }],
+			};
+			const control = new SubstrateControl(
+				{ ...connection, profileTlsHosts: ['en.wikipedia.org'], egressPolicyFile: '/ignored' },
+				1000,
+			);
+			const call = vi.spyOn(control, 'call').mockImplementation(async (method) => {
+				if (method === 'GetActor')
+					return {
+						metadata: { atespace: connection.atespace, name: 'n8n-test' },
+						actorTemplate: { atespace: connection.atespace, name: connection.template },
+					};
+				if (method === 'CreateActorEgressPolicy')
+					throw Object.assign(new Error('already exists'), { code: status.ALREADY_EXISTS });
+				if (method === 'GetActorEgressPolicy') return matches ? policy : { rules: [] };
+				return undefined;
+			});
+			const acquisition = control.ensureActor('n8n-test');
+			if (matches) {
+				await acquisition;
+				expect(call).toHaveBeenLastCalledWith('ResumeActor', 'n8n-test');
+			} else {
+				await expect(acquisition).rejects.toThrow('does not match');
+				expect(call).not.toHaveBeenCalledWith('ResumeActor', 'n8n-test');
+			}
+			expect(call).toHaveBeenCalledWith('CreateActorEgressPolicy', 'n8n-test', policy);
+			expect(readFile).not.toHaveBeenCalled();
+		},
+	);
+
 	it.each([
 		'invalid JSON',
 		JSON.stringify({ rules: [{ http: { hostnames: ['example.test'] } }] }),

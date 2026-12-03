@@ -219,6 +219,41 @@ describe('AgentSandboxRuntimeService', () => {
 		expect(createSandboxMock).not.toHaveBeenCalled();
 	});
 
+	it('keeps profile Actors separate and replaces the instance template, seed and egress defaults', async () => {
+		const settings = makeSandboxSettingsService('substrate');
+		const base = await settings.getSubstrateConfig();
+		settings.getSubstrateConfig.mockResolvedValue({
+			...base,
+			connection: {
+				...base.connection,
+				actorTag: 'default-seed',
+				previousTemplates: ['old'],
+				egressPolicyFile: '/instance-policy',
+			},
+		});
+		const profile = { id: 'render', label: 'Renderer', template: 'ffmpeg-v1', tlsHosts: [] };
+		const acquire = async (tlsHosts: string[], profileId = profile.id) => {
+			const service = makeService({
+				sandboxSettingsService: settings,
+				configOverrides: { substrateProfiles: JSON.stringify([{ ...profile, tlsHosts }]) },
+			});
+			await service.acquireWorkspaceSandbox(projectId, agentId, principalHash, { profileId });
+			return createSandboxMock.mock.lastCall?.[0];
+		};
+		const offline = await acquire([]);
+		expect(offline.connection).toMatchObject({
+			template: 'ffmpeg-v1',
+			profileTlsHosts: [],
+			previousTemplates: [],
+			actorTag: undefined,
+			egressPolicyFile: undefined,
+		});
+		expect(offline.id).toMatch(new RegExp(`^${workspaceSandboxId}-[a-f0-9]{20}$`));
+		expect((await acquire([])).id).toBe(offline.id);
+		expect((await acquire(['en.wikipedia.org'])).id).not.toBe(offline.id);
+		await expect(acquire([], 'removed')).rejects.toThrow('unavailable');
+	});
+
 	it('constructs workspace sandboxes without booting them and passes the filesystem init hook', async () => {
 		const service = makeService();
 		const onFilesystemInit = vi.fn();
