@@ -1,5 +1,6 @@
 type Entry = {
 	users: number;
+	reservedUntil: number;
 	ready: Promise<void>;
 	timer?: NodeJS.Timeout;
 	stopping?: Promise<void>;
@@ -16,12 +17,20 @@ export class SubstrateIdle {
 		suspend: () => Promise<void>,
 		onError: (e: unknown) => void,
 		operation: () => Promise<T>,
+		commandTimeoutMs = 0,
 	): Promise<T> {
+		// Node timers cannot represent a delay above 2^31 - 1 ms.
+		if (
+			!Number.isSafeInteger(commandTimeoutMs) ||
+			commandTimeoutMs < 0 ||
+			commandTimeoutMs > 2 ** 31 - 1 - idleMs
+		)
+			throw new RangeError('Invalid Substrate command timeout');
 		let entry = this.entries.get(id);
 		clearTimeout(entry?.timer);
 		if (!entry || entry.stopping) {
 			const ready = Promise.resolve(entry?.stopping).then(start);
-			entry = { users: 0, ready };
+			entry = { users: 0, ready, reservedUntil: 0 };
 			this.entries.set(id, entry);
 			const owner = entry;
 			void ready.catch((error) => {
@@ -33,6 +42,7 @@ export class SubstrateIdle {
 		current.users++;
 		try {
 			await current.ready;
+			current.reservedUntil = Math.max(current.reservedUntil, performance.now() + commandTimeoutMs);
 			return await operation();
 		} finally {
 			if (--current.users === 0 && this.entries.get(id) === current) {
@@ -66,7 +76,9 @@ export class SubstrateIdle {
 						},
 					);
 			},
-			attempt === 0 ? idleMs : retryDelaysMs[attempt - 1],
+			attempt === 0
+				? idleMs + Math.max(0, Math.ceil(entry.reservedUntil - performance.now()))
+				: retryDelaysMs[attempt - 1],
 		);
 		entry.timer.unref();
 	}

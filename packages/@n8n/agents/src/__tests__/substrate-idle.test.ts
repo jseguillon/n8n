@@ -6,6 +6,25 @@ describe('Substrate workspace inactivity', () => {
 	beforeEach(() => vi.useFakeTimers());
 	afterEach(() => vi.useRealTimers());
 
+	it('retains the command timeout plus idle grace even after the execution stream is lost', async () => {
+		const idle = new SubstrateIdle();
+		const suspend = vi.fn(async () => {});
+		const use = async (operation: () => Promise<void>, timeout?: number) =>
+			await idle.run('actor', vi.fn(), suspend, vi.fn(), operation, timeout);
+		const stream = createDeferredPromise();
+		const failed = expect(use(async () => await stream.promise, 370_000)).rejects.toThrow(
+			'aborted',
+		);
+		await vi.advanceTimersByTimeAsync(300_000);
+		stream.reject(new Error('aborted'));
+		await failed;
+		await use(async () => {});
+		await vi.advanceTimersByTimeAsync(369_999);
+		expect(suspend).not.toHaveBeenCalled();
+		await vi.advanceTimersByTimeAsync(1);
+		expect(suspend).toHaveBeenCalledOnce();
+	});
+
 	it('cancels a pending suspend and counts idle time from the last overlapping operation', async () => {
 		const idle = new SubstrateIdle();
 		const start = vi.fn(async () => {});

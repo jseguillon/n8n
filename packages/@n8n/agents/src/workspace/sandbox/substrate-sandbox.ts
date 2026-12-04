@@ -78,7 +78,7 @@ export class SubstrateSandbox extends BaseSandbox {
 		this.timeout = config.timeout ?? 300_000;
 		this.control = new SubstrateControl(this.connection, this.id, this.timeout);
 	}
-	private async withActor<T>(operation: () => Promise<T>) {
+	private async withActor<T>(operation: () => Promise<T>, commandTimeoutMs?: number) {
 		return await idle.run(
 			this.id,
 			async () => {
@@ -89,6 +89,7 @@ export class SubstrateSandbox extends BaseSandbox {
 			async () => await this.control.suspend(),
 			() => this.logger?.warn('Substrate Actor lifecycle request failed', { actorId: this.id }),
 			operation,
+			commandTimeoutMs,
 		);
 	}
 	async start() {
@@ -151,7 +152,10 @@ export class SubstrateSandbox extends BaseSandbox {
 		args: string[] = [],
 		options: ExecuteCommandOptions = {},
 	): Promise<CommandResult> {
-		return await this.withActor(async () => await this.runCommand(command, args, options));
+		return await this.withActor(
+			async () => await this.runCommand(command, args, options),
+			options.timeout,
+		);
 	}
 
 	private async runCommand(
