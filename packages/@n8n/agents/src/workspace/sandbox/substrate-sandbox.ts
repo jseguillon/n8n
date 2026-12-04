@@ -9,7 +9,8 @@ import { z } from 'zod';
 import { BaseSandbox } from './base-sandbox';
 import type { Logger } from './logger';
 import { toShellCommand } from './shell-command';
-import { SubstrateControl, substrateConnection } from './substrate-control';
+import { substrateConnection } from './substrate-connection';
+import { SubstrateControl } from './substrate-control';
 import { SubstrateIdle } from './substrate-idle';
 import type { CommandResult, ExecuteCommandOptions, SubstrateSandboxConfig } from './types';
 

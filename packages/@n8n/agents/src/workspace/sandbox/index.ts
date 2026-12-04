@@ -21,6 +21,7 @@ export {
 export { loadDaytona } from './lazy-daytona';
 export { SandboxAcquisitionError, SandboxNameConflictError, SandboxNotReadyError } from './errors';
 export { createFilesystem, createSandbox } from './create-workspace';
+export { getSubstrateConfigurationIssue } from './substrate-connection';
 export type {
 	BaseFilesystemOptions,
 	FilesystemLifecycleHook,

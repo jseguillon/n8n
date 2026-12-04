@@ -1,4 +1,5 @@
 import { parseGoogleVertexServiceAccount } from '@n8n/ai-utilities/agent-config';
+import { getSubstrateConfigurationIssue } from '@n8n/agents/sandbox';
 import { isOpenAiCustomEndpoint } from '@n8n/ai-utilities/model-discovery';
 import { EventService, CredentialsFinderService } from '@n8n/backend-services';
 import { isDeepStrictEqual } from 'node:util';
@@ -1641,6 +1642,7 @@ export class InstanceAiSettingsService {
 		sandboxProvider: InstanceAiSandboxProvider,
 		sandboxServiceUrl = this.config.n8nSandboxServiceUrl,
 	): string | null {
+		if (sandboxEnabled && sandboxProvider === 'substrate') return getSubstrateConfigurationIssue();
 		if (
 			sandboxEnabled &&
 			sandboxProvider === 'n8n-sandbox' &&
@@ -1680,7 +1682,7 @@ export class InstanceAiSettingsService {
 
 	private hasEnvironmentSandboxConnection(): boolean {
 		if (this.environmentSandboxProvider === 'substrate')
-			return Boolean(process.env.SUBSTRATE_ACTOR_TEMPLATE);
+			return getSubstrateConfigurationIssue() === null;
 		if (this.environmentSandboxProvider === 'daytona') {
 			return this.aiService.isProxyEnabled() || Boolean(this.config.daytonaApiKey.trim());
 		}

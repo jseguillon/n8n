@@ -49,4 +49,61 @@ describe('Substrate workspace inactivity', () => {
 		await next;
 		expect(start).toHaveBeenCalledTimes(2);
 	});
+
+	it('recovers from a transient suspend failure without another workspace operation', async () => {
+		const idle = new SubstrateIdle();
+		const suspend = vi
+			.fn()
+			.mockRejectedValueOnce(new Error('Unavailable'))
+			.mockResolvedValue(undefined);
+		await idle.run(
+			'actor',
+			async () => {},
+			suspend,
+			vi.fn(),
+			async () => {},
+		);
+		await vi.advanceTimersByTimeAsync(310_000);
+		expect(suspend).toHaveBeenCalledTimes(2);
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it('retries a failed suspend twice and stops after the retry budget is exhausted', async () => {
+		const idle = new SubstrateIdle();
+		const suspend = vi.fn().mockRejectedValue(new Error('Unavailable'));
+		const warn = vi.fn();
+		await idle.run(
+			'actor',
+			async () => {},
+			suspend,
+			warn,
+			async () => {},
+		);
+		await vi.advanceTimersByTimeAsync(300_000);
+		expect(suspend).toHaveBeenCalledTimes(1);
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(suspend).toHaveBeenCalledTimes(2);
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(suspend).toHaveBeenCalledTimes(3);
+		expect(warn).toHaveBeenCalledTimes(3);
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it('cancels a pending retry when work returns and starts a fresh idle interval', async () => {
+		const idle = new SubstrateIdle();
+		const start = vi.fn(async () => {});
+		const suspend = vi
+			.fn()
+			.mockRejectedValueOnce(new Error('Timeout'))
+			.mockResolvedValue(undefined);
+		const use = async () => await idle.run('actor', start, suspend, vi.fn(), async () => {});
+		await use();
+		await vi.advanceTimersByTimeAsync(305_000);
+		await use();
+		expect(start).toHaveBeenCalledTimes(2);
+		await vi.advanceTimersByTimeAsync(299_999);
+		expect(suspend).toHaveBeenCalledTimes(1);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(suspend).toHaveBeenCalledTimes(2);
+	});
 });

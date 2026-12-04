@@ -2,6 +2,7 @@ import { Client, credentials, Metadata, status } from '@grpc/grpc-js';
 import { readFile } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
 import protobuf from 'protobufjs';
+import type { SubstrateConnection } from './substrate-connection';
 
 // Subset of the Substrate v1 Control API. Only the operator configures destinations and identity.
 const schema = protobuf.parse(`syntax = "proto3";
@@ -22,39 +23,6 @@ message Ports { Empty all=1; repeated int32 numbers=2; }
 message Empty {}
 message CreateActorEgressPolicyRequest { Ref actor=1; Policy egress_policy=2; }
 message GetActorEgressPolicyRequest { Ref actor=1; string name=2; }`).root;
-
-export type SubstrateConnection = ReturnType<typeof substrateConnection>;
-export function substrateConnection() {
-	const required = (key: string) => {
-		const value = process.env[`SUBSTRATE_${key}`]?.trim();
-		if (!value) throw new Error(`Set SUBSTRATE_${key} for the Substrate sandbox`);
-		return value;
-	};
-	if (
-		process.env.EXECUTIONS_MODE === 'queue' ||
-		process.env.N8N_MULTI_MAIN_SETUP_ENABLED === 'true'
-	)
-		throw new Error('Substrate requires regular execution on a single n8n main');
-	const router = new URL(required('ROUTER_URL'));
-	if (
-		router.protocol !== 'https:' ||
-		router.username ||
-		router.password ||
-		router.search ||
-		router.hash
-	)
-		throw new Error('Use an HTTPS Substrate router URL');
-	return {
-		endpoint: required('API_ENDPOINT'),
-		router: router.href,
-		atespace: required('ATESPACE'),
-		template: required('ACTOR_TEMPLATE'),
-		caFile: required('CA_FILE'),
-		tokenFile: required('TOKEN_FILE'),
-		bundleFile: required('ROUTER_CREDENTIAL_FILE'),
-		serverName: required('SERVER_NAME'),
-	};
-}
 
 export class SubstrateControl {
 	constructor(

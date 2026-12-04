@@ -2371,6 +2371,41 @@ describe('InstanceAiSettingsService', () => {
 			expect((await service.getAdminSettings()).searchEnvConfigured).toBe(true);
 		});
 
+		it('requires a complete Substrate connection before offering the sandbox', async () => {
+			globalConfig.instanceAi.sandboxEnabled = true;
+			globalConfig.instanceAi.sandboxProvider = 'substrate';
+			sandboxSettingsService.getProvider.mockReturnValue('substrate');
+			const settings = {
+				SUBSTRATE_ROUTER_URL: 'https://router.example.test',
+				SUBSTRATE_API_ENDPOINT: 'control.example.test:443',
+				SUBSTRATE_SERVER_NAME: 'control.example.test',
+				SUBSTRATE_ATESPACE: 'test',
+				SUBSTRATE_ACTOR_TEMPLATE: 'runtime',
+				SUBSTRATE_CA_FILE: '/test/ca',
+				SUBSTRATE_TOKEN_FILE: '/test/token',
+				SUBSTRATE_ROUTER_CREDENTIAL_FILE: '/test/bundle',
+			};
+			vi.stubEnv('EXECUTIONS_MODE', 'regular');
+			vi.stubEnv('N8N_MULTI_MAIN_SETUP_ENABLED', 'false');
+			for (const [key, value] of Object.entries(settings)) vi.stubEnv(key, value);
+			service = createService();
+			expect((await service.getAdminSettings()).sandboxEnvConfigured).toBe(true);
+			expect(service.getSandboxStatus().workflowBuilderAvailable).toBe(true);
+			for (const [key, value] of Object.entries(settings)) {
+				vi.stubEnv(key, ' ');
+				expect((await service.getAdminSettings()).sandboxEnvConfigured).toBe(false);
+				expect(service.getSandboxStatus()).toMatchObject({
+					workflowBuilderAvailable: false,
+					unavailableReason: expect.stringContaining(key),
+				});
+				vi.stubEnv(key, value);
+			}
+			vi.stubEnv('SUBSTRATE_ROUTER_URL', 'http://router.example.test');
+			expect(service.getSandboxStatus().unavailableReason).toContain('HTTPS');
+			vi.stubEnv('EXECUTIONS_MODE', 'queue');
+			expect(service.getSandboxStatus().unavailableReason).toContain('single n8n main');
+		});
+
 		it('only exposes env-management booleans for server-managed values', async () => {
 			globalConfig.instanceAi.modelApiKey = 'model-secret';
 			globalConfig.instanceAi.braveSearchApiKey = 'search-secret';

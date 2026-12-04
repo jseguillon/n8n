@@ -4,6 +4,9 @@ type Entry = {
 	timer?: NodeJS.Timeout;
 	stopping?: Promise<void>;
 };
+const idleMs = 300_000;
+const retryDelaysMs = [10_000, 30_000];
+
 /** Count in-flight sandbox operations across all local handles for the same Actor. */
 export class SubstrateIdle {
 	private readonly entries = new Map<string, Entry>();
@@ -15,6 +18,7 @@ export class SubstrateIdle {
 		operation: () => Promise<T>,
 	): Promise<T> {
 		let entry = this.entries.get(id);
+		clearTimeout(entry?.timer);
 		if (!entry || entry.stopping) {
 			const ready = Promise.resolve(entry?.stopping).then(start);
 			entry = { users: 0, ready };
@@ -26,23 +30,44 @@ export class SubstrateIdle {
 			});
 		}
 		const current = entry;
-		clearTimeout(current.timer);
 		current.users++;
 		try {
 			await current.ready;
 			return await operation();
 		} finally {
 			if (--current.users === 0 && this.entries.get(id) === current) {
-				current.timer = setTimeout(() => {
-					current.stopping = current.ready
-						.then(suspend)
-						.catch(onError)
-						.finally(() => {
-							if (this.entries.get(id) === current) this.entries.delete(id);
-						});
-				}, 300_000);
-				current.timer.unref();
+				this.scheduleSuspend(id, current, suspend, onError, 0);
 			}
 		}
+	}
+
+	private scheduleSuspend(
+		id: string,
+		entry: Entry,
+		suspend: () => Promise<void>,
+		onError: (e: unknown) => void,
+		attempt: number,
+	) {
+		entry.timer = setTimeout(
+			() => {
+				entry.stopping = Promise.resolve()
+					.then(suspend)
+					.then(
+						() => {
+							if (this.entries.get(id) === entry) this.entries.delete(id);
+						},
+						(error: unknown) => {
+							onError(error);
+							// New work owns a new entry and waits for this RPC before resuming the Actor.
+							if (this.entries.get(id) !== entry) return;
+							if (attempt < retryDelaysMs.length)
+								this.scheduleSuspend(id, entry, suspend, onError, attempt + 1);
+							else this.entries.delete(id);
+						},
+					);
+			},
+			attempt === 0 ? idleMs : retryDelaysMs[attempt - 1],
+		);
+		entry.timer.unref();
 	}
 }
