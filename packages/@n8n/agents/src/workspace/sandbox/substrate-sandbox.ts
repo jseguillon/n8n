@@ -9,7 +9,7 @@ import { BaseSandbox } from './base-sandbox';
 import type { Logger } from './logger';
 import { toShellCommand } from './shell-command';
 import { SubstrateControl, substrateConnection } from './substrate-control';
-import { SubstrateTurns } from './substrate-turn';
+import { SubstrateIdle } from './substrate-idle';
 import type { CommandResult, ExecuteCommandOptions, SubstrateSandboxConfig } from './types';
 
 export type DaemonFiles = Pick<
@@ -25,7 +25,7 @@ export type DaemonFiles = Pick<
 	| 'moveFile'
 	| 'deleteFile'
 >;
-const turns = new SubstrateTurns();
+const idle = new SubstrateIdle();
 const event = z.discriminatedUnion('type', [
 	z.object({ type: z.literal('started') }),
 	z.object({ type: z.literal('stdout'), data: z.string() }),
@@ -89,8 +89,8 @@ export class SubstrateSandbox extends BaseSandbox {
 		this.timeout = config.timeout ?? 300_000;
 		this.control = new SubstrateControl(this.connection, this.id, this.timeout);
 	}
-	private acquire() {
-		return turns.acquire(
+	private async withActor<T>(operation: () => Promise<T>) {
+		return await idle.run(
 			this.id,
 			async () => {
 				await this.control.start(this.config.egress !== 'none');
@@ -99,21 +99,14 @@ export class SubstrateSandbox extends BaseSandbox {
 			},
 			async () => await this.control.suspend(),
 			() => this.logger?.warn('Substrate Actor lifecycle request failed', { actorId: this.id }),
+			operation,
 		);
 	}
-	beginTurn() {
-		return this.acquire().release;
-	}
 	async start() {
-		const use = this.acquire();
-		try {
-			await use.ready;
-		} finally {
-			use.release();
-		}
+		await this.withActor(async () => {});
 	}
 	async stop() {
-		/* Active turns and the grace timer own remote suspension. */
+		/* Remote suspension follows sandbox activity. */
 	}
 	async destroy() {
 		/* The operator owns Actor retention. */
@@ -169,7 +162,14 @@ export class SubstrateSandbox extends BaseSandbox {
 		args: string[] = [],
 		options: ExecuteCommandOptions = {},
 	): Promise<CommandResult> {
-		const use = this.acquire();
+		return await this.withActor(async () => await this.runCommand(command, args, options));
+	}
+
+	private async runCommand(
+		command: string,
+		args: string[],
+		options: ExecuteCommandOptions,
+	): Promise<CommandResult> {
 		const execId = randomUUID();
 		const timeout = options.timeout ?? this.timeout;
 		const signal = AbortSignal.any([
@@ -177,7 +177,6 @@ export class SubstrateSandbox extends BaseSandbox {
 			...(options.abortSignal ? [options.abortSignal] : []),
 		]);
 		try {
-			await use.ready;
 			const res = await this.request(
 				'/executions',
 				'POST',
@@ -241,14 +240,12 @@ export class SubstrateSandbox extends BaseSandbox {
 				)
 					.then((r) => r.resume())
 					.catch(() => undefined);
-			use.release();
 		}
 	}
 	async withClient<T>(
 		op: (client: DaemonFiles, id: string) => Promise<T>,
 		options: { abortSignal?: AbortSignal },
 	) {
-		const use = this.acquire();
 		const signal = AbortSignal.any([
 			AbortSignal.timeout(this.timeout),
 			...(options.abortSignal ? [options.abortSignal] : []),
@@ -301,11 +298,6 @@ export class SubstrateSandbox extends BaseSandbox {
 					.parse(JSON.parse((await send('/files', 'GET', { path: o?.path ?? '/' })).toString()))
 					.map((s) => ({ ...s, isDir: s.is_dir, modTime: s.mod_time })),
 		};
-		try {
-			await use.ready;
-			return await op(client, this.id);
-		} finally {
-			use.release();
-		}
+		return await this.withActor(async () => await op(client, this.id));
 	}
 }

@@ -171,7 +171,6 @@ class ScopedFilesystem implements WorkspaceFilesystem {
 }
 
 class ScopedSandbox implements WorkspaceSandbox {
-	readonly beginTurn?: () => () => void;
 	readonly executeCommand?: NonNullable<WorkspaceSandbox['executeCommand']>;
 
 	constructor(
@@ -181,7 +180,6 @@ class ScopedSandbox implements WorkspaceSandbox {
 		ensureRoot?: EnsureRoot,
 	) {
 		if (sandbox.executeCommand) {
-			this.beginTurn = sandbox.beginTurn?.bind(sandbox);
 			const executeCommand = sandbox.executeCommand.bind(sandbox);
 			this.executeCommand = async (command, args, options = {}) => {
 				const cwd = options.cwd ? resolvePath(this.root, options.cwd) : this.root;

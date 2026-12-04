@@ -109,34 +109,6 @@ describe('InstanceAiSandboxService', () => {
 	});
 
 	describe('config resolution', () => {
-		it('warms a Substrate workspace without a tool and releases a turn that finishes during startup', async () => {
-			const release = vi.fn();
-			const beginTurn = vi.fn(() => release);
-			vi.mocked(createSandbox).mockResolvedValue({
-				id: 'test',
-				name: 'test',
-				provider: 'substrate',
-				status: 'pending',
-				beginTurn,
-			});
-			let ready!: () => void;
-			const init = vi.fn(
-				() =>
-					new Promise<void>((resolve) => {
-						ready = resolve;
-					}),
-			);
-			(createWorkspace as Mock).mockReturnValue({ init });
-			const { service } = createSandboxService({
-				config: { sandboxEnabled: true, sandboxProvider: 'substrate' },
-			});
-			const finish = service.beginTurn('thread', fakeUser);
-			await vi.waitFor(() => expect(init).toHaveBeenCalledOnce());
-			finish?.();
-			ready();
-			await vi.waitFor(() => expect(release).toHaveBeenCalledOnce());
-			expect(setupSandboxWorkspace).not.toHaveBeenCalled();
-		});
 		afterEach(() => {
 			vi.unstubAllEnvs();
 		});

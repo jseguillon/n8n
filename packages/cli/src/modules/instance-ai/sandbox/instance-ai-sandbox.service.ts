@@ -390,23 +390,6 @@ export class InstanceAiSandboxService {
 		};
 	}
 
-	beginTurn(threadId: string, user: User) {
-		if (
-			!this.instanceAiConfig.sandboxEnabled ||
-			this.instanceAiConfig.sandboxProvider !== 'substrate'
-		)
-			return undefined;
-		const release = this.getOrCreateWorkspaceEntry(threadId, user)
-			.then((entry) => entry?.sandbox.beginTurn?.())
-			.catch(() => {
-				this.logger.warn('Failed to warm Assistant sandbox', { threadId });
-				return undefined;
-			});
-		return () => {
-			void release.then((finish) => finish?.());
-		};
-	}
-
 	async getOrCreateWorkspaceEntry(
 		threadId: string,
 		user: User,

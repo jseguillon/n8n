@@ -140,8 +140,6 @@ export interface SandboxInfo {
 }
 
 export interface WorkspaceSandbox {
-	/** Keep a provider-managed workspace awake from turn admission until release. */
-	beginTurn?(): () => void;
 	readonly id: string;
 	readonly name: string;
 	readonly provider: string;

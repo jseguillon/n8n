@@ -4,15 +4,16 @@ type Entry = {
 	timer?: NodeJS.Timeout;
 	stopping?: Promise<void>;
 };
-/** Process-local ownership for regular-mode n8n. Multiple turns may share an Actor. */
-export class SubstrateTurns {
-	private entries = new Map<string, Entry>();
-	acquire(
+/** Count in-flight sandbox operations across all local handles for the same Actor. */
+export class SubstrateIdle {
+	private readonly entries = new Map<string, Entry>();
+	async run<T>(
 		id: string,
 		start: () => Promise<void>,
 		suspend: () => Promise<void>,
 		onError: (e: unknown) => void,
-	) {
+		operation: () => Promise<T>,
+	): Promise<T> {
 		let entry = this.entries.get(id);
 		if (!entry || entry.stopping) {
 			const ready = Promise.resolve(entry?.stopping).then(start);
@@ -27,13 +28,11 @@ export class SubstrateTurns {
 		const current = entry;
 		clearTimeout(current.timer);
 		current.users++;
-		let released = false;
-		return {
-			ready: current.ready,
-			release: () => {
-				if (released) return;
-				released = true;
-				if (--current.users || this.entries.get(id) !== current) return;
+		try {
+			await current.ready;
+			return await operation();
+		} finally {
+			if (--current.users === 0 && this.entries.get(id) === current) {
 				current.timer = setTimeout(() => {
 					current.stopping = current.ready
 						.then(suspend)
@@ -43,7 +42,7 @@ export class SubstrateTurns {
 						});
 				}, 300_000);
 				current.timer.unref();
-			},
-		};
+			}
+		}
 	}
 }
