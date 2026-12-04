@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import type { IncomingMessage } from 'node:http';
 import { request } from 'node:https';
-import { SandboxServiceError, type SandboxClient } from '@n8n/sandbox-client';
+import { SandboxServiceError } from '@n8n/sandbox-client';
+import type { SandboxFileClient } from '../filesystem/n8n-sandbox-filesystem';
 import { z } from 'zod';
 
 import { BaseSandbox } from './base-sandbox';
@@ -12,19 +13,6 @@ import { SubstrateControl, substrateConnection } from './substrate-control';
 import { SubstrateIdle } from './substrate-idle';
 import type { CommandResult, ExecuteCommandOptions, SubstrateSandboxConfig } from './types';
 
-export type DaemonFiles = Pick<
-	SandboxClient,
-	| 'readFile'
-	| 'writeFile'
-	| 'writeFiles'
-	| 'appendFile'
-	| 'mkdir'
-	| 'stat'
-	| 'listFiles'
-	| 'copyFile'
-	| 'moveFile'
-	| 'deleteFile'
->;
 const idle = new SubstrateIdle();
 const event = z.discriminatedUnion('type', [
 	z.object({ type: z.literal('started') }),
@@ -243,7 +231,7 @@ export class SubstrateSandbox extends BaseSandbox {
 		}
 	}
 	async withClient<T>(
-		op: (client: DaemonFiles, id: string) => Promise<T>,
+		op: (client: SandboxFileClient, id: string) => Promise<T>,
 		options: { abortSignal?: AbortSignal },
 	) {
 		const signal = AbortSignal.any([
@@ -261,7 +249,7 @@ export class SubstrateSandbox extends BaseSandbox {
 			for await (const chunk of chunks(res)) buffers.push(chunk);
 			return Buffer.concat(buffers);
 		};
-		const client: DaemonFiles = {
+		const client: SandboxFileClient = {
 			readFile: async (_, path) => await send('/files/content', 'GET', { path }),
 			writeFile: async (_, path, content, overwrite = true) => {
 				await send('/files', 'PUT', { path, overwrite: String(overwrite) }, content);

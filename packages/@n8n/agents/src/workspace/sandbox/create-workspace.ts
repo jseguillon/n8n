@@ -8,7 +8,7 @@ import type {
 } from './types';
 import type { BaseFilesystemOptions } from '../filesystem/base-filesystem';
 import { DaytonaFilesystem } from '../filesystem/daytona-filesystem';
-import { N8nSandboxFilesystem } from '../filesystem/n8n-sandbox-filesystem';
+import { N8nSandboxFilesystem, type SandboxFileAccess } from '../filesystem/n8n-sandbox-filesystem';
 
 export async function createSandbox(
 	config: SandboxConfig,
@@ -103,6 +103,10 @@ export function createFilesystem(
 
 function isDaemonSandbox(
 	sandbox: SandboxInstance,
-): sandbox is import('./substrate-sandbox').SubstrateSandbox {
-	return sandbox.provider === 'substrate' && 'withClient' in sandbox;
+): sandbox is SandboxInstance & SandboxFileAccess<'substrate'> {
+	return (
+		sandbox.provider === 'substrate' &&
+		'withClient' in sandbox &&
+		typeof sandbox.withClient === 'function'
+	);
 }

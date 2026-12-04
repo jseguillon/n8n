@@ -1,4 +1,5 @@
 import { SandboxServiceError } from '@n8n/sandbox-client';
+import { expectTypeOf } from 'vitest';
 
 import { N8nSandboxFilesystem } from '../../../workspace/filesystem/n8n-sandbox-filesystem';
 import { N8nSandboxServiceSandbox } from '../../../workspace/sandbox/n8n-sandbox-sandbox';
@@ -81,6 +82,7 @@ describe('N8nSandboxFilesystem', () => {
 
 	it('uploads every file in one request with writeFiles', async () => {
 		const filesystem = createFilesystem();
+		expectTypeOf(filesystem.provider).toEqualTypeOf<'n8n-sandbox'>();
 		const files = [
 			{ path: '/workspace/a.txt', content: 'a' },
 			{ path: '/workspace/nested/b.txt', content: Buffer.from('b') },

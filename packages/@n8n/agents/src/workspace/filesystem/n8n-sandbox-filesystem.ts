@@ -1,10 +1,8 @@
-import { SandboxServiceError } from '@n8n/sandbox-client';
-import type { DaemonFiles, SubstrateSandbox } from '../sandbox/substrate-sandbox';
+import { type SandboxClient, SandboxServiceError } from '@n8n/sandbox-client';
 import { dirname } from 'node:path/posix';
 
 import { BaseFilesystem, type BaseFilesystemOptions } from './base-filesystem';
 import { raceWithAbort } from '../../sdk/abort';
-import type { N8nSandboxServiceSandbox } from '../sandbox/n8n-sandbox-sandbox';
 import type {
 	AbortableOptions,
 	AppendOptions,
@@ -20,23 +18,46 @@ import type {
 	WriteOptions,
 } from '../types';
 
+export type SandboxFileClient = Pick<
+	SandboxClient,
+	| 'readFile'
+	| 'writeFile'
+	| 'writeFiles'
+	| 'appendFile'
+	| 'mkdir'
+	| 'stat'
+	| 'listFiles'
+	| 'copyFile'
+	| 'moveFile'
+	| 'deleteFile'
+>;
+
+export interface SandboxFileAccess<Provider extends string> {
+	readonly id: string;
+	readonly provider: Provider;
+	withClient<T>(
+		op: (client: SandboxFileClient, sandboxId: string) => Promise<T>,
+		options: AbortableOptions,
+	): Promise<T>;
+}
+
 function getParentDirectory(path: string): string | null {
 	const parent = dirname(path);
 	return parent === '.' || parent === '/' ? null : parent;
 }
 
 /** Native agents filesystem adapter backed by the n8n sandbox service file API. */
-export class N8nSandboxFilesystem extends BaseFilesystem {
+export class N8nSandboxFilesystem<Provider extends string = 'n8n-sandbox'> extends BaseFilesystem {
 	readonly id: string;
 
 	readonly name = 'N8nSandboxFilesystem';
 
-	readonly provider: string;
+	readonly provider: Provider;
 
 	status: ProviderStatus = 'pending';
 
 	constructor(
-		private readonly sandbox: N8nSandboxServiceSandbox | SubstrateSandbox,
+		private readonly sandbox: SandboxFileAccess<Provider>,
 		options?: BaseFilesystemOptions,
 	) {
 		super(options);
@@ -46,7 +67,7 @@ export class N8nSandboxFilesystem extends BaseFilesystem {
 
 	private async withSandbox<T>(
 		abortSignal: AbortSignal | undefined,
-		op: (client: DaemonFiles, sandboxId: string) => Promise<T>,
+		op: (client: SandboxFileClient, sandboxId: string) => Promise<T>,
 	): Promise<T> {
 		await this.ensureReady();
 		return await raceWithAbort(
@@ -77,7 +98,7 @@ export class N8nSandboxFilesystem extends BaseFilesystem {
 		});
 	}
 
-	/** Upload many files in one request. The service creates missing parent directories. */
+	/** Delegate the batch to the provider, which also creates missing parent directories. */
 	async writeFiles(
 		files: Array<{ path: string; content: FileContent }>,
 		options?: AbortableOptions,
